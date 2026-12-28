@@ -206,14 +206,14 @@ final class Welcome {
         d.label("myKiasuEV", 0, 158, Draw.C, 600, 84, INK);
         d.label("Semua nak tahu", 0, 222, Draw.C, 500, 42, INK);
         d.label("Version " + Updater.installed(v.getContext()), 0, 268, Draw.C, 600, 30, INK);
-        float q = beside ? 200 : 210, x = beside ? w / 2 / s + 180 - q - 40 : -300, y = beside ? 50 : 290;
+        float q = beside ? 100 : 105, x = beside ? w / 2 / s + 180 - q - 28 : -160, y = beside ? 212 : 306;
         v.drawQr(DEVELOPER, x, y, q);
         qrX = cx + x * s; qrY = cy + y * s; qrSide = q * s;
-        float tx = beside ? x - 24 : x + q + 28, ty = y + q / 2;
+        float tx = beside ? x - 14 : x + q + 16, ty = y + q / 2;
         int al = beside ? Draw.R : Draw.L;
-        d.label("Developer", tx, ty - 46, al, 500, 28, INK);
-        d.label("github.com/anas-ivs", tx, ty - 8, al, 600, 32, INK);
-        d.label("Built with Claude Code AI", tx, ty + 52, al, 500, 28, INK);
+        d.label("Developer", tx, ty - 24, al, 500, 16, INK);
+        d.label("github.com/anas-ivs", tx, ty - 1, al, 600, 18, INK);
+        d.label("Built with Claude Code AI", tx, ty + 34, al, 500, 16, INK);
         c.restore();
         v.postInvalidateOnAnimation();
     }
