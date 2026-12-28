@@ -1,0 +1,3 @@
+# Adapters proven with myKiasuEV. Add a line only from a real result (Car, Settings, Adapter, Share result).
+# Start of the Bluetooth name, connection, car it was proven on, note
+OBDLink CX,Bluetooth LE,EV6,All main readings

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>myKiasuEV</title>
+<style>
+@font-face{font-family:Plex;font-weight:400;src:url(/sans-Regular.ttf)}
+@font-face{font-family:Plex;font-weight:600;src:url(/sans-SemiBold.ttf)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0e0f);--panel:light-dark(#eef1ee,#161b1c);--ink:light-dark(#0e1314,#f5f8f6);--soft:light-dark(#465052,#b3bebb);--line:light-dark(#cdd5d1,#2a3234);--charge:light-dark(#087a4c,#35d391);--body:light-dark(#fff,#2b3436);--tyre:light-dark(#14191a,#59666a);--edge:light-dark(#5f6b69,#7c8885);--glass:light-dark(#24303a,#0b0e0f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;margin:0;min-width:0}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:17px/1.4 Plex,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+header,section{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+header>*,section>*{max-width:560px;margin-inline:auto}
+#hero{background:#3a4447;color:#fff;padding-top:max(18px,env(safe-area-inset-top));padding-bottom:28px}
+#hero.charging{background:#087a4c}#hero.driving{background:#1557d6}
+#status{font-weight:600;font-size:18px;min-height:26px}
+#top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:36px}
+#gear{display:flex;gap:2px;flex:none}#gear b{width:32px;height:36px;border-radius:9px;display:grid;place-items:center;font-size:19px;font-weight:600;opacity:.6}#gear b.on{background:#fff;color:#0e1314;opacity:1}
+.lock circle{fill:var(--panel);stroke:var(--ink);stroke-width:2}.lock path{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round}.lock rect{fill:var(--ink)}
+.lock.shut circle{fill:var(--ink)}.lock.shut path{stroke:var(--panel)}.lock.shut rect{fill:var(--panel)}
+#big{font-weight:600;font-size:clamp(120px,40vw,196px);line-height:.92;letter-spacing:-.05em;margin-top:18px;display:flex;align-items:baseline}
+#dec{font-size:.3em;letter-spacing:-.02em;margin-left:.12em}
+#cell{height:76px;border:4px solid #fff;border-radius:20px;padding:6px;margin:18px auto 0;position:relative;width:calc(100% - 12px);margin-left:max(0px,calc(50% - 286px))}
+#cell::after{content:"";position:absolute;left:calc(100% + 4px);top:20px;bottom:20px;width:9px;background:#fff;border-radius:0 7px 7px 0}
+#fill{display:block;height:100%;background:#fff;border-radius:10px;min-width:10px}
+#hero.off #fill{opacity:.55}
+#stats{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px;margin-top:22px}
+#stats dt{font-size:14px}#stats dd{font-size:clamp(18px,5.4vw,28px);font-weight:600;line-height:1.2;white-space:nowrap}
+#join h2{font-size:38px;line-height:1.08;margin:36px auto 14px}#join p{font-size:19px;padding-bottom:20px}
+section{padding-top:30px;padding-bottom:30px}section.fill{background:var(--panel)}
+h2{font-size:26px;line-height:1.15;font-weight:600}
+.sub{color:var(--soft);font-size:16px}
+svg text{fill:var(--soft);font:15px Plex,system-ui,sans-serif}
+#plot{display:block;width:100%;height:240px;margin-top:14px;touch-action:pan-y}
+#pick{font-weight:600;margin-top:8px}
+#wheels{display:grid;grid-template-columns:1fr minmax(110px,150px) 1fr;grid-template-rows:1fr 1fr;gap:0 10px;margin-top:16px}
+#wheels svg{grid-area:1/2/3/3;width:100%;height:auto;display:block}
+.w{align-self:center}#wheels{overflow:visible}.w:nth-of-type(odd){text-align:right}.w:nth-of-type(even){grid-column:3}
+.w span{display:block;font-size:13.5px;color:var(--soft)}.w b{display:block;font-size:clamp(23px,7vw,32px);font-weight:600;line-height:1.15;white-space:nowrap}
+.w small{font-size:15px;font-weight:400;color:var(--soft)}.w span{white-space:nowrap}
+.w em{font-style:normal;color:var(--soft);font-size:17px}
+#pack{margin-top:8px}#pack div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}
+#pack div:last-child{border:0}#pack dt{color:var(--soft)}#pack dd{font-size:24px;font-weight:600;white-space:nowrap}
+#car.old{opacity:.78}
+</style>
+</head>
+<body>
+<header id="hero">
+  <div id="top"><p id="status" role="status"><span>Connecting</span></p><p id="gear" hidden><b>P</b><b>R</b><b>N</b><b>D</b></p></div>
+  <div id="join" hidden><h2></h2><p></p></div>
+  <div id="now" hidden>
+    <p id="big"><span id="soc">–</span><span id="dec">%</span></p>
+    <div id="cell"><b id="fill" style="width:0"></b></div>
+    <dl id="stats"></dl>
+  </div>
+</header>
+<main id="car" hidden>
+  <section id="curve" hidden><h2>Latest charge</h2><p class="sub" id="peak"></p><svg id="plot" role="img" aria-label="Charging power against battery percentage"></svg><p id="pick"></p></section>
+  <section class="fill"><h2>Doors and tyres</h2><p class="sub" id="doors"></p><p class="sub" id="outside"></p>
+    <div id="wheels"><p class="w" id="fl"><span>Front left</span><b>–</b><em>–</em></p><p class="w" id="fr"><span>Front right</span><b>–</b><em>–</em></p><p class="w" id="rl"><span>Rear left</span><b>–</b><em>–</em></p><p class="w" id="rr"><span>Rear right</span><b>–</b><em>–</em></p><svg viewBox="0 0 170 340" role="img" aria-label="Car seen from above, front at the top">
+<g fill="var(--tyre)"><rect x="9" y="52" width="24" height="58" rx="8"/><rect x="137" y="52" width="24" height="58" rx="8"/><rect x="9" y="232" width="24" height="58" rx="8"/><rect x="137" y="232" width="24" height="58" rx="8"/></g>
+<path d="M85 8C118 8 141 18 146 44C150 66 148 92 149 120V226C149 262 150 288 143 310C138 326 116 332 85 332S32 326 27 310C20 288 21 262 21 226V120C22 92 20 66 24 44C29 18 52 8 85 8Z" fill="var(--body)" stroke="var(--edge)" stroke-width="2.5"/>
+<path d="M21 126L8 121Q4 132 21 138ZM149 126L162 121Q166 132 149 138Z" fill="var(--body)" stroke="var(--edge)" stroke-width="2"/>
+<path d="M44 24Q50 70 42 104M126 24Q120 70 128 104" fill="none" stroke="var(--edge)" stroke-width="1.5" opacity=".6"/>
+<path d="M36 128Q85 92 134 128L124 164Q85 150 46 164Z" fill="var(--glass)"/>
+<path d="M46 270Q85 284 124 270L132 296Q85 314 38 296Z" fill="var(--glass)"/>
+<path d="M32 140L42 170V262L33 286ZM138 140L128 170V262L137 286Z" fill="var(--glass)"/>
+<path d="M29 40Q36 22 56 17L52 27Q40 32 35 46ZM141 40Q134 22 114 17L118 27Q130 32 135 46Z" fill="#fff" stroke="var(--edge)"/>
+<path d="M33 314Q85 334 137 314" fill="none" stroke="#e0323c" stroke-width="5" stroke-linecap="round"/>
+<text x="85" y="206" text-anchor="middle" style="font-size:14px">Cabin</text><text id="cabin" x="85" y="234" text-anchor="middle" style="font-size:25px;font-weight:600;fill:var(--ink)">–</text><g id="locks"></g></svg></div></section>
+  <section><h2>Battery pack</h2><dl id="pack"></dl></section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), KEY="ev6-token";
+const store=f=>{try{return f(localStorage)}catch(e){return null}};
+let token=store(s=>s.getItem(KEY)), last=0, data=null, fails=0;
+const n=(x,d)=>x==null?"–":x.toFixed(d);
+const temp=(c,u)=>c==null?"–":Math.round(u==="°F"?c*1.8+32:c)+u;
+const psi=(p,u)=>p==null?"–":u==="psi"?p.toFixed(0)+" psi":u==="kPa"?(p*6.89476).toFixed(0)+" kPa":(p*.0689476).toFixed(1)+" bar";
+const pow=(k,u)=>k==null?null:k*(u==="hp"?1.34102:u==="PS"?1.35962:1);
+function rows(id,list){
+  $(id).replaceChildren(...list.map(([k,v])=>{
+    const d=document.createElement("div"),a=document.createElement("dt"),b=document.createElement("dd");
+    a.textContent=k;b.textContent=v;d.append(a,b);return d}));
+}
+function status(text,kind){$("status").lastElementChild.textContent=text}
+function join(title,text){$("car").hidden=$("now").hidden=$("gear").hidden=true;$("hero").className="";$("join").hidden=false;$("join").children[0].textContent=title;$("join").children[1].textContent=text}
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const post=(url,body)=>fetch(url,{method:"POST",body:new URLSearchParams(body)});
+
+async function pair(code){
+  history.replaceState(null,"","/");
+  const name=/iPhone/.test(navigator.userAgent)?"iPhone":/iPad/.test(navigator.userAgent)?"iPad":/Android/.test(navigator.userAgent)?"Android phone":"Computer";
+  status("Waiting for the car");
+  let r;
+  try{r=await post("/pair",{code,name})}catch(e){return join("Could not reach the car","Check that this phone is on the same Wi-Fi, then scan again.")}
+  if(!r.ok)return join("This code has expired","Show a new QR code on the car's screen and scan it.");
+  const id=(await r.json()).id;
+  join("Tap ALLOW on the car's screen","It asks there before this phone can see anything.");
+  for(;;){
+    await sleep(1000);
+    let s;
+    try{s=await(await post("/wait",{id})).json()}catch(e){continue}
+    if(s.state==="waiting")continue;
+    if(s.state==="ok"){token=s.token;store(s=>s.setItem(KEY,token));return}
+    return join(s.state==="denied"?"Not allowed":"No answer from the car","Show a new QR code on the car's screen to try again.");
+  }
+}
+
+const get=url=>fetch(url,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout?AbortSignal.timeout(6000):undefined});
+
+const unit=t=>{const [v,u]=t.split(" "),s=document.createElement("small");s.textContent=u?" "+u:"";return [v,s]};
+function draw(){
+  const d=data,soc=d.soc==null?null:d.soc.toFixed(1).split(".");
+  $("join").hidden=true;$("car").hidden=$("now").hidden=false;
+  $("soc").textContent=soc?soc[0]:"–";$("dec").textContent=soc?"."+soc[1]+"%":"%";$("fill").style.width=(d.soc||0)+"%";
+  const kw=d.kw==null?"–":pow(Math.abs(d.kw),d.uPower).toFixed(1)+" "+d.uPower,pack=d.tmin==null?"–":temp(d.tmax,d.uTemp);
+  rows("stats",[[d.charging?"Charging at":d.kw<-.5?"Regen":"Power",kw],...(d.charging?[["Added",n(d.added,1)+" kWh"]]:[["12 V battery",n(d.aux,1)+" V"]]),["Pack max",pack]]);
+  rows("pack",[["Voltage",n(d.volts,1)+" V"],["Current",n(d.amps,1)+" A"],["Pack temperature",d.tmin==null?"–":temp(d.tmin,d.uTemp)+" to "+temp(d.tmax,d.uTemp)],["Battery health",n(d.soh,1)+"%"],...(d.charging?[["12 V battery",n(d.aux,1)+" V"]]:[])]);
+  ["fl","fr","rl","rr"].forEach((w,i)=>{$(w).children[1].replaceChildren(...unit(psi(d.psi[i],d.uTyre)));$(w).children[2].textContent=temp(d.tyreTemp[i],d.uTemp)});
+  const g={0:"P",5:"D",6:"N",7:"R"}[d.gear];
+  $("gear").hidden=!g;$("gear").setAttribute("aria-label","Gear "+g);for(const b of $("gear").children)b.className=b.textContent===g?"on":"";
+  // Driver, passenger, rear driver side, rear passenger side. 1 = locked. This car has its driver on the right.
+  const L=d.locks||[],known=L.filter(x=>x!=null),open=["driver","front passenger","rear driver side","rear passenger side"].filter((_,i)=>L[i]===0);
+  $("doors").textContent=!known.length?"":!open.length?(known.length===4?"All doors locked":"Locked, but not every door reported"):open.length===4?"All doors unlocked":"Unlocked: "+open.join(", ");
+  $("locks").innerHTML=[[149,186],[21,186],[149,232],[21,232]].map(([x,y],i)=>L[i]==null?"":`<g class="lock${L[i]?" shut":""}" transform="translate(${x} ${y})"><circle r="15"/><path d="${L[i]?"M-4 -1V-4A4 4 0 0 1 4 -4V-1":"M-4 -1V-5A4 4 0 0 1 3.4 -7"}"/><rect x="-6.5" y="-1" width="13" height="9" rx="2"/></g>`).join("");
+  $("cabin").textContent=temp(d.cabin,d.uTemp);$("outside").textContent="Outside "+temp(d.outside,d.uTemp);
+}
+const live=()=>fails<3&&data&&data.state==="live";
+function mark(){
+  if(!data)return;
+  const on=live(),at=last?" · last seen "+clock(last):"";
+  $("car").className=on?"":"old";
+  $("hero").className=on?(data.charging?"charging":"driving"):"off";
+  status(on?(data.charging?(data.fast?"DC charging":"AC charging"):"Car is on"):(fails>=3?"No contact with the car":data.state==="asleep"?"Car asleep":"Connecting to the car")+at);
+}
+
+let pts=[];
+async function curve(){
+  try{const r=await get("/curve");if(!r.ok)return;pts=(await r.json()).points}catch(e){return}
+  $("curve").hidden=pts.length<2;if(pts.length<2)return;
+  chart();
+}
+function chart(){
+  if(pts.length<2||$("curve").hidden)return;
+  const svg=$("plot"),W=svg.clientWidth,H=240,L=40,R=W-22;if(!W)return;
+  const u=data?data.uPower:"kW",ys=pts.map(p=>pow(p[1],u)),max=Math.max(...ys),top=max*1.08,raw=top/4,e=10**Math.floor(Math.log10(raw)),step=[1,2,5,10].map(m=>m*e).find(s=>s>=raw),hi=Math.ceil(top/step)*step;
+  const lo=Math.floor(pts[0][0]/10)*10,right=Math.max(lo+10,Math.ceil(pts[pts.length-1][0]/10)*10);
+  const X=s=>L+(s-lo)/(right-lo)*(R-L),Y=k=>H-30-k/hi*(H-44),peak=ys.indexOf(max),line=pts.map((p,i)=>X(p[0]).toFixed(1)+","+Y(ys[i]).toFixed(1)).join(" ");
+  const say=i=>pts[i][0].toFixed(1)+"%, "+ys[i].toFixed(1)+" "+u+" at "+clock(pts[i][2]);
+  let g="";
+  for(let k=0;k<=hi+step/9;k+=step)g+=`<line x1="${L}" x2="${R}" y1="${Y(k)}" y2="${Y(k)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(k)+5}" text-anchor="end">${+k.toFixed(1)}</text>`;
+  for(let s=lo;s<=right;s+=right-lo>50?20:10)g+=`<text x="${X(s)}" y="${H-6}" text-anchor="middle">${s}%</text>`;
+  g+=`<polygon fill="var(--charge)" opacity=".16" points="${X(pts[0][0])},${Y(0)} ${line} ${X(pts[pts.length-1][0])},${Y(0)}"/><polyline fill="none" stroke="var(--charge)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" points="${line}"/><g id="cur"><line y1="14" y2="${H-30}" stroke="var(--ink)" stroke-width="1.5"/><circle r="8" fill="var(--charge)" stroke="var(--bg)" stroke-width="3"/></g>`;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.innerHTML=g;
+  const at=i=>{const [l,c]=svg.querySelector("#cur").children,x=X(pts[i][0]);l.setAttribute("x1",x);l.setAttribute("x2",x);c.setAttribute("cx",x);c.setAttribute("cy",Y(ys[i]));$("pick").textContent=say(i)};
+  $("peak").textContent="Peak "+max.toFixed(0)+" "+u+" at "+pts[peak][0].toFixed(0)+"%";at(pts.length-1);
+  svg.onpointermove=svg.onpointerdown=ev=>{
+    const s=lo+(ev.clientX-svg.getBoundingClientRect().left-L)/(R-L)*(right-lo);
+    let i=0;pts.forEach((p,k)=>{if(Math.abs(p[0]-s)<Math.abs(pts[i][0]-s))i=k});at(i);
+  };
+}
+new ResizeObserver(chart).observe($("plot"));
+
+addEventListener("hashchange",()=>location.reload()); // a new code scanned into an open page
+(async()=>{
+  if(location.hash.length>10)await pair(location.hash.slice(1));
+  if(!token){if($("join").hidden)join("Not paired","On the car's screen, open Menu, then Data & Phone, and scan the QR code.");status("Not connected");return}
+  let next=0;
+  for(;;){
+    if(!document.hidden){
+      try{
+        const r=await get("/live");
+        if(r.status===401){store(s=>s.removeItem(KEY));status("Not connected");return join("This phone was removed","Scan a new QR code on the car's screen to add it again.")}
+        data=await r.json();fails=0;if(data.age!=null)last=Date.now()-data.age;draw();
+        if(Date.now()>next){next=Date.now()+30000;curve()}
+      }catch(e){fails++;if(!data&&fails>2)status("Cannot reach the car on this Wi-Fi","warn")}
+      mark();
+    }
+    await sleep(2000);
+  }
+})();
+</script>
+</body>
+</html>
