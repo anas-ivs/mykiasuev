@@ -6,6 +6,8 @@ import android.graphics.Canvas;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.widget.OverScroller;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +43,12 @@ final class Welcome {
     private final ClusterView v;
     private int step = OFF, page, home;
     private long since;
-    private float downX;
+    private float downX, downY, lastY;
+    /** How far the terms are scrolled, and can be, in drawing units. */
+    private float scroll, max;
+    private boolean dragging;
+    private OverScroller scroller;
+    private VelocityTracker speed;
     /** Opened from Settings: stays until tapped. */
     private boolean held;
     /** Where the code is, in window pixels. */
@@ -64,12 +71,18 @@ final class Welcome {
     }
 
     private void next() {
+        top();
         step = !agreed(v.set) ? AGREE : !v.set.tourAsked ? OFFER : OFF;
         if (step == OFF) ((MainActivity) v.getContext()).begin();
         v.invalidate();
     }
 
-    void read() { step = READ; }
+    void read() { top(); step = READ; }
+
+    private void top() {
+        if (scroller != null) scroller.forceFinished(true);
+        scroll = 0;
+    }
 
     void about() {
         since = SystemClock.elapsedRealtime();
@@ -141,7 +154,8 @@ final class Welcome {
 
     void touch(MotionEvent e) {
         float x = e.getX(), y = e.getY();
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) downX = x;
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { downX = x; downY = lastY = y; }
+        if ((step == AGREE || step == READ) && drag(e, y)) return;
         if (e.getActionMasked() != MotionEvent.ACTION_UP) return;
         if (step == SPLASH) {
             boolean code = x >= qrX && x < qrX + qrSide && y >= qrY && y < qrY + qrSide;
@@ -166,6 +180,43 @@ final class Welcome {
                 return;
             }
         }
+    }
+
+    /** True when the finger is scrolling the terms, so it is not a tap. */
+    private boolean drag(MotionEvent e, float y) {
+        int a = e.getActionMasked();
+        if (speed == null) speed = VelocityTracker.obtain();
+        if (a == MotionEvent.ACTION_DOWN) {
+            dragging = false;
+            speed.clear();
+            if (scroller != null) scroller.forceFinished(true);
+        }
+        speed.addMovement(e);
+        if (a == MotionEvent.ACTION_MOVE) {
+            if (Math.abs(y - downY) > 14 * v.scale) dragging = true;
+            if (dragging) {
+                scroll = Math.max(0, Math.min(max, scroll + (lastY - y) / v.scale));
+                v.invalidate();
+            }
+            lastY = y;
+        }
+        if (a != MotionEvent.ACTION_UP || !dragging) return dragging;
+        dragging = false;
+        speed.computeCurrentVelocity(1000);
+        glide().fling(0, (int) (scroll * v.scale), 0, (int) -speed.getYVelocity(), 0, 0, 0, (int) Math.ceil(max * v.scale));
+        v.postInvalidateOnAnimation();
+        return true;
+    }
+
+    private OverScroller glide() {
+        if (scroller == null) scroller = new OverScroller(v.getContext());
+        return scroller;
+    }
+
+    void fling() {
+        if (scroller == null || !scroller.computeScrollOffset()) return;
+        scroll = Math.max(0, Math.min(max, scroller.getCurrY() / v.scale));
+        v.postInvalidateOnAnimation();
     }
 
     // ---- drawing ----
@@ -205,15 +256,17 @@ final class Welcome {
             d.card(side * 200 + i * 34 - 14, wall - (i == 0 ? 32 : 24) + drop * 0.4f, 28, 70, 14, WHITE, INK, 7);
         d.label("myKiasuEV", 0, 158, Draw.C, 600, 84, INK);
         d.label("Semua nak tahu", 0, 222, Draw.C, 500, 42, INK);
-        d.label("Version " + Updater.installed(v.getContext()), 0, 268, Draw.C, 600, 30, INK);
-        float q = beside ? 100 : 105, x = beside ? w / 2 / s + 180 - q - 28 : -160, y = beside ? 212 : 306;
+        d.label("Version " + Updater.installed(v.getContext()), 0, 256, Draw.C, 500, 18, INK);
+        float q = Math.max(2, Math.round(64 * s / 33)) * 33 / s, x = beside ? w / 2 / s + 180 - q - 24 : -106, y = beside ? 252 : 290;
+        x = (Math.round(cx + x * s) - cx) / s; // on whole pixels, so a small code still scans
+        y = (Math.round(cy + y * s) - cy) / s;
         v.drawQr(DEVELOPER, x, y, q);
-        qrX = cx + x * s; qrY = cy + y * s; qrSide = q * s;
-        float tx = beside ? x - 14 : x + q + 16, ty = y + q / 2;
+        qrX = cx + (x - 12) * s; qrY = cy + (y - 12) * s; qrSide = (q + 24) * s; // easier to tap than it is large
+        float tx = beside ? x - 10 : x + q + 12, ty = y + q / 2;
         int al = beside ? Draw.R : Draw.L;
-        d.label("Developer", tx, ty - 24, al, 500, 16, INK);
-        d.label("github.com/anas-ivs", tx, ty - 1, al, 600, 18, INK);
-        d.label("Built with Claude Code AI", tx, ty + 34, al, 500, 16, INK);
+        d.label("Developer", tx, ty - 15, al, 500, 13, INK);
+        d.label("github.com/anas-ivs", tx, ty + 4, al, 600, 15, INK);
+        d.label("Built with Claude Code AI", tx, ty + 24, al, 500, 13, INK);
         c.restore();
         v.postInvalidateOnAnimation();
     }
@@ -246,37 +299,51 @@ final class Welcome {
         return new float[]{(w / s - W) / 2, (h / s - H) / 2};
     }
 
+    /** One full-width column to scroll through. The answer comes after the last of it. */
     private void terms(float w, float h) {
-        int cols = w > h * 1.8f ? 3 : w > h * 0.8f ? 2 : 1, rows = TERM.length / cols;
-        float cw = 728, W = 32 + cols * cw + (cols - 1) * 14;
-        float[] rh = new float[rows];
-        float need = 0;
-        for (int i = 0; i < TERM.length; i++) rh[i / cols] = Math.max(rh[i / cols], 92 + lines(TERM[i][1], 29, cw - 56).size() * 38.3f);
-        for (float q : rh) need += q + 14;
-        d.c.save();
-        float[] o = fit(w, h, W, 96 + need + 124);
-        float x0 = o[0] + 16, y = o[1] + 16;
         boolean read = step == READ;
-        d.label(read ? "Terms of use" : "Before you start", x0 + 4, y + 50, Draw.L, 600, 46, p.text);
-        y += 80;
-        for (int r = 0; r < rows; r++) {
-            for (int k = 0; k < cols; k++) {
-                int i = r * cols + k;
-                float x = x0 + k * (cw + 14);
-                d.card(x, y, cw, rh[r], 28, p.card, 0, 0);
-                d.label(TERM[i][0], x + 28, y + 54, Draw.L, 600, 34, p.text);
-                para(TERM[i][1], x + 28, y + 96, cw - 56, 29);
-            }
-            y += rh[r] + 14;
+        float s = w > h * 1.3f ? h / 640 : w / (w < h * 0.8f ? 760 : 1080), W = w / s, H = h / s, x = 24, cw = W - 48, bar = 100;
+        d.c.save();
+        v.scale = s;
+        v.place(0, 0, s);
+        float[] ch = new float[TERM.length];
+        float need = 104 + 128;
+        for (int i = 0; i < TERM.length; i++) need += (ch[i] = 98 + lines(TERM[i][1], 32, cw - 64).size() * 42.24f) + 14;
+        max = Math.max(0, need - H);
+        scroll = Math.max(0, Math.min(max, scroll));
+        boolean more = scroll < max - 4;
+        v.clipTop = 0;
+        v.clipBottom = more ? (H - bar) * s : h;
+        float y = -scroll;
+        d.label(read ? "Terms of use" : "Before you start", x + 4, y + 70, Draw.L, 600, 48, p.text);
+        y += 104;
+        for (int i = 0; i < TERM.length; i++) {
+            d.card(x, y, cw, ch[i], 28, p.card, 0, 0);
+            d.label(TERM[i][0], x + 32, y + 56, Draw.L, 600, 38, p.text);
+            para(TERM[i][1], x + 32, y + 104, cw - 64, 32);
+            y += ch[i] + 14;
         }
-        float bw = Math.min(W - 32, 1100), bx = x0 + (W - 32 - bw) / 2, q = (bw - 14) / 2;
-        if (read) v.button(bx, y + 4, bw, 100, "Back", true, () -> step = OFF);
+        float q = (cw - 14) / 2;
+        if (read) v.button(x, y + 4, cw, 100, "Back", true, () -> step = OFF);
         else {
-            v.button(bx, y + 4, q, 100, "Close the app", false, MainActivity::close);
-            v.button(bx + q + 14, y + 4, q, 100, "I agree", true, () -> {
+            v.button(x, y + 4, q, 100, "Close the app", false, MainActivity::close);
+            v.button(x + q + 14, y + 4, q, 100, "I agree", true, () -> {
                 v.set.terms = TERMS;
                 v.set.save();
                 next();
+            });
+        }
+        if (max > 0) {
+            float room = H - (more ? bar : 0) - 16, len = Math.max(60, room * H / need);
+            d.card(W - 13, 8 + scroll / max * (room - len), 6, len, 3, p.borderStrong, 0, 0);
+        }
+        v.clipTop = v.clipBottom = 0;
+        if (more) {
+            d.card(0, H - bar, W, bar + 40, 0, p.bg, 0, 0);
+            v.button(x, H - bar + 10, cw, 78, "Scroll down to read more", false, () -> {
+                float by = Math.min(max - scroll, H - bar - 60);
+                glide().startScroll(0, (int) (scroll * v.scale), 0, (int) Math.ceil(by * v.scale), 350);
+                v.postInvalidateOnAnimation();
             });
         }
         d.c.restore();

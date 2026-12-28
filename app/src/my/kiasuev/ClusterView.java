@@ -1806,9 +1806,10 @@ final class ClusterView extends View {
     void drawQr(String link, float x, float y, float size) {
         if (!link.equals(qrFor)) {
             boolean[][] m = Qr.encode(link, 2);
-            qr = Bitmap.createBitmap(Qr.SIZE + 8, Qr.SIZE + 8, Bitmap.Config.ARGB_8888);
+            int n = m.length;
+            qr = Bitmap.createBitmap(n + 8, n + 8, Bitmap.Config.ARGB_8888);
             qr.eraseColor(0xFFFFFFFF);
-            for (int r = 0; r < Qr.SIZE; r++) for (int c = 0; c < Qr.SIZE; c++) if (m[r][c]) qr.setPixel(c + 4, r + 4, 0xFF000000);
+            for (int r = 0; r < n; r++) for (int c = 0; c < n; c++) if (m[r][c]) qr.setPixel(c + 4, r + 4, 0xFF000000);
             qrFor = link;
         }
         sharp.setFilterBitmap(false);
@@ -1976,7 +1977,7 @@ final class ClusterView extends View {
     }
 
     @Override
-    public void computeScroll() { if (phone) pages.fling(); }
+    public void computeScroll() { if (hello.on()) hello.fling(); else if (phone) pages.fling(); }
 
     /** The phone's Back: up one page. False at the top. */
     boolean back() { return hello.on() ? hello.back() : phone && pages.back(); }

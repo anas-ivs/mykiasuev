@@ -2,10 +2,8 @@ package my.kiasuev;
 
 import java.nio.charset.StandardCharsets;
 
-/** A QR code of one fixed size: version 5, low error correction, up to 106 bytes. Enough for a local web address. */
+/** A QR code with low error correction: version 2 for up to 32 bytes, so its squares stay large when drawn small, otherwise version 5 for up to 106. */
 final class Qr {
-    static final int SIZE = 37;
-    private static final int DATA = 108, ECC = 26;
 
     private Qr() { }
 
@@ -13,6 +11,8 @@ final class Qr {
     static boolean[][] encode(String text, int mask) {
         byte[] in = text.getBytes(StandardCharsets.UTF_8);
         if (in.length > 106) throw new IllegalArgumentException("too long for this code");
+        final boolean small = in.length <= 32;
+        final int SIZE = small ? 25 : 37, DATA = small ? 34 : 108, ECC = small ? 10 : 26;
         // Byte mode, length, text, terminator: 4 + 8 bits up front shifts everything by half a byte.
         int[] all = new int[DATA + ECC];
         all[0] = 0x40 | in.length >> 4;
@@ -23,7 +23,7 @@ final class Qr {
             all[i + 2] = (b & 15) << 4;
         }
         for (int i = in.length + 2, k = 0; i < DATA; i++, k++) all[i] = k % 2 == 0 ? 0xEC : 0x11;
-        correction(all);
+        correction(all, DATA, ECC);
 
         boolean[][] m = new boolean[SIZE][SIZE], fixed = new boolean[SIZE][SIZE];
         for (int i = 0; i < SIZE; i++) {
@@ -34,7 +34,7 @@ final class Qr {
         finder(m, fixed, 3, SIZE - 4);
         finder(m, fixed, SIZE - 4, 3);
         for (int r = -2; r <= 2; r++)
-            for (int c = -2; c <= 2; c++) set(m, fixed, 30 + r, 30 + c, Math.max(Math.abs(r), Math.abs(c)) != 1);
+            for (int c = -2; c <= 2; c++) set(m, fixed, SIZE - 7 + r, SIZE - 7 + c, Math.max(Math.abs(r), Math.abs(c)) != 1);
         format(m, fixed, mask);
 
         int bit = 0;
@@ -72,6 +72,7 @@ final class Qr {
     }
 
     private static void finder(boolean[][] m, boolean[][] fixed, int cr, int cc) {
+        final int SIZE = m.length;
         for (int r = -4; r <= 4; r++)
             for (int c = -4; c <= 4; c++) {
                 int d = Math.max(Math.abs(r), Math.abs(c)), y = cr + r, x = cc + c;
@@ -81,6 +82,7 @@ final class Qr {
 
     /** Correction level and mask, written twice, plus the module that is always dark. */
     private static void format(boolean[][] m, boolean[][] fixed, int mask) {
+        final int SIZE = m.length;
         int data = 1 << 3 | mask, rem = data;
         for (int i = 0; i < 10; i++) rem = rem << 1 ^ (rem >> 9) * 0x537;
         int bits = (data << 10 | rem) ^ 0x5412;
@@ -97,7 +99,7 @@ final class Qr {
     }
 
     /** Reed-Solomon remainder of the data, placed after it. */
-    private static void correction(int[] all) {
+    private static void correction(int[] all, int DATA, int ECC) {
         int[] gen = new int[ECC];
         gen[ECC - 1] = 1;
         int root = 1;
