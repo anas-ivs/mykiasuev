@@ -26,6 +26,12 @@ public final class MainActivity extends Activity {
     private ClusterView view;
     private static MainActivity shown;
 
+    /** From the window itself when there is one: Android may drop a screen that is opened from the background. */
+    static void open(android.content.Context c, android.content.Intent i) {
+        if (shown != null) shown.startActivity(i);
+        else c.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
     /** Main thread only. */
     static void close() {
         if (shown != null) shown.finishAndRemoveTask();

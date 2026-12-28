@@ -1769,10 +1769,11 @@ final class ClusterView extends View {
         }
         String line = s == Updater.CHECKING ? "Checking"
                 : s == Updater.CURRENT ? "You have the newest version" : s == Updater.LOADING ? "Downloading " + Updater.percent + "%"
-                : s == Updater.INSTALLING ? "Confirm on Android's own screen" : s == Updater.FAILED ? Updater.error
+                : s == Updater.INSTALLING ? Updater.waiting() ? "Android should ask you to confirm. If not, try again" : "Confirm on Android's own screen" : s == Updater.FAILED ? Updater.error
                 : s == Updater.READY ? moving ? "Stop the car to install it" : Updater.notes : "Press Check to look for a new version";
         d.font(600, 32, false);
         d.text(d.fit(line, 920), 402, 464, Draw.L, p.text);
+        if (Updater.waiting()) button(1376, 398, 370, 106, "Try again", true, () -> Updater.again((MainActivity) c));
         if (Updater.busy()) return;
         if (s != Updater.READY) button(1376, 398, 370, 106, "Check", false, () -> Updater.check(c));
         else if (!moving) button(1376, 398, 370, 106, "Update", true, () -> Updater.install((MainActivity) c));

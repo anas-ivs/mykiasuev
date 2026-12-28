@@ -933,14 +933,15 @@ final class PhonePages {
         final boolean found = s == Updater.READY || s == Updater.LOADING || s == Updater.INSTALLING;
         final String line = s == Updater.CHECKING ? "Checking"
                 : s == Updater.CURRENT ? "You have the newest version" : s == Updater.LOADING ? "Downloading " + Updater.percent + "%"
-                : s == Updater.INSTALLING ? "Confirm on Android's own screen" : s == Updater.FAILED ? Updater.error
+                : s == Updater.INSTALLING ? Updater.waiting() ? "Android should ask you to confirm. If you don't see it, try again" : "Confirm on Android's own screen" : s == Updater.FAILED ? Updater.error
                 : s == Updater.READY ? moving ? "Stop the car to install it" : Updater.notes : "Press Check to look for a new version on GitHub";
-        final boolean can = !Updater.busy() && !(s == Updater.READY && moving);
+        final boolean can = (!Updater.busy() || Updater.waiting()) && !(s == Updater.READY && moving);
         card(can ? 372 : 270, 0, (x, y, w, h) -> {
             v.figure("Installed", Updater.installed(c), "", x + 28, y + 56, 76);
             if (found) v.figure("New", Updater.name, "", x + w / 2 + 10, y + 56, 76);
             wrap(line, x + 28, y + 196, w - 56);
-            if (can && s != Updater.READY) v.button(x + 28, y + 262, w - 56, 88, "Check", false, () -> Updater.check(c));
+            if (can && s == Updater.INSTALLING) v.button(x + 28, y + 262, w - 56, 88, "Try again", true, () -> Updater.again((MainActivity) c));
+            else if (can && s != Updater.READY) v.button(x + 28, y + 262, w - 56, 88, "Check", false, () -> Updater.check(c));
             else if (can) v.button(x + 28, y + 262, w - 56, 88, "Update", true, () -> Updater.install((MainActivity) c));
         });
         action("Tour", "Six short pages", "Open", false, v.hello::tour);

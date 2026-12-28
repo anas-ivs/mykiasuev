@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.SystemClock;
 
 import org.json.JSONObject;
 
@@ -42,8 +43,29 @@ final class Updater {
 
     /** The newest public release. GitHub passes this on to the files of that release. */
     static final String SOURCE = "https://github.com/anas-ivs/mykiasuev/releases/latest/download";
+    private static final String RELEASE = "https://github.com/anas-ivs/mykiasuev/releases/download/v";
     /** Replaced only by the test on a PC. */
     static String source = SOURCE;
+
+    /** The install Android was last given, and when. Word about an older one is ignored. */
+    private static volatile int session = -1;
+    private static volatile long handed;
+
+    /** Android's question can be dismissed, or never appear, without any word back. The owner can then ask again. */
+    static boolean waiting() { return state == INSTALLING && handed > 0 && SystemClock.elapsedRealtime() - handed > 4000; }
+
+    static void again(Activity a) {
+        if (!waiting()) return;
+        session = -1;
+        PackageInstaller in = a.getPackageManager().getPackageInstaller();
+        for (PackageInstaller.SessionInfo i : in.getMySessions()) {
+            try {
+                in.abandonSession(i.getSessionId());
+            } catch (RuntimeException gone) { /* already finished */ }
+        }
+        state = READY;
+        install(a);
+    }
 
     static boolean busy() { return state == CHECKING || state == LOADING || state == INSTALLING; }
 
@@ -76,7 +98,9 @@ final class Updater {
             }
             if (size <= 0 || size > LARGEST) throw new IOException("The update has a wrong size");
             code = newCode;
-            from = base;
+            if (!name.matches("[0-9A-Za-z.-]{1,20}")) throw new IOException("GitHub did not give a readable answer. Try again later");
+            // The file of this very release: "latest" can move on between Check and Update.
+            from = base.equals(SOURCE) ? RELEASE + name : base;
             state = newCode > current(c) ? READY : CURRENT;
         });
     }
@@ -98,8 +122,10 @@ final class Updater {
                 if (f.length() != size || !hash.equalsIgnoreCase(sha256(f))) throw new IOException("The download was not complete. Check again");
                 PackageInfo p = c.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
                 if (p == null || !c.getPackageName().equals(p.packageName) || p.versionCode != code) throw new IOException("That file is not this app");
+                handed = 0;
                 state = INSTALLING;
                 hand(c, f);
+                handed = SystemClock.elapsedRealtime();
             } finally {
                 f.delete();
             }
@@ -112,6 +138,7 @@ final class Updater {
         PackageInstaller.SessionParams q = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         q.setAppPackageName(c.getPackageName());
         int id = in.createSession(q);
+        session = id;
         try (PackageInstaller.Session s = in.openSession(id)) {
             try (InputStream i = new FileInputStream(f); OutputStream o = s.openWrite("app", 0, f.length())) {
                 byte[] b = new byte[65536];
@@ -197,9 +224,11 @@ final class Updater {
                 return;
             }
             int s = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            if (i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != session) return;
+            ObdService.log("update: Android answered " + s);
             if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
-                if (ask != null) c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                if (ask != null) MainActivity.open(c, ask);
             } else if (s == PackageInstaller.STATUS_FAILURE_ABORTED) {
                 state = READY;
             } else if (s != PackageInstaller.STATUS_SUCCESS) {
