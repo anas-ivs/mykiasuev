@@ -509,15 +509,12 @@ final class PhonePages {
             });
             return;
         }
-        double kwh = 0, hours = 0;
-        for (double[] q : all) { kwh += q[4]; hours += (q[1] - q[0]) / 3.6e6; }
-        double[] last = all.get(all.size() - 1);
-        facts(ClusterView.f(kwh / hours * 24 / History.usableKwh * 100, 1), "% a day", "Lost while parked", Draw.NORMAL,
-                "Last time", ClusterView.f(last[4] / History.usableKwh * 100, 1), "%", "Parked for", ClusterView.f((last[1] - last[0]) / 3.6e6, 0), "h",
-                "Energy lost", ClusterView.f(last[4], 1), "kWh", "Times recorded", "" + all.size(), "");
-        card(500, 1, (x, y, w, h) -> {
-            d.label("Battery lost each time", x + 28, y + 50, Draw.L, 500, 32, p.text2);
-            v.parkGraph(all, x, y, w, h);
+        String[] q = ClusterView.parkFacts(all);
+        facts(q[0], "Wh a day", "Lost while parked", Draw.NORMAL, "Battery a day", q[1], "%", "Parked for", q[2], "h",
+                "Last time", q[3], "Wh", "Of the battery", q[4], "%");
+        card(Math.min(6, all.size()) * 108 + 150, 1, (x, y, w, h) -> {
+            d.label("Each time, newest first", x + 28, y + 50, Draw.L, 500, 32, p.text2);
+            v.parkList(all, x, y, w, h);
         });
     }
 

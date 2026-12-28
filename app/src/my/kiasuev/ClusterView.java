@@ -1366,43 +1366,70 @@ final class ClusterView extends View {
     void parked() {
         List<double[]> all = hist().parks(10_000);
         panel(16, 560, "Lost while parked");
-        panel(588, 1188, "Battery lost each time");
+        panel(588, 1188, "Each time, newest first");
         if (all.isEmpty()) {
             String[] s = {"Fills in after the car has been", "parked for over an hour without", "charging."};
             for (int i = 0; i < 3; i++) d.label(s[i], 44, 134 + i * 44, Draw.L, 500, 30, p.text);
             d.label("Nothing recorded yet", 1182, 314, Draw.C, 500, 32, p.text2);
             return;
         }
-        double kwh = 0, hours = 0;
-        for (double[] q : all) { kwh += q[4]; hours += (q[1] - q[0]) / 3.6e6; }
-        double[] last = all.get(all.size() - 1);
-        d.value(f(kwh / hours * 24 / History.usableKwh * 100, 1), "% a day", 42, 206, 150, 44, 600, false, Draw.L, p.text, Draw.NORMAL, false);
+        String[] q = parkFacts(all);
+        d.value(q[0], "Wh a day", 42, 206, 130, 44, 600, false, Draw.L, p.text, Draw.NORMAL, false);
         d.line(44, 256, 548, 256, p.border, 2);
-        figure("Last time", f(last[4] / History.usableKwh * 100, 1), "%", 44, 310, 58);
-        figure("Parked for", f((last[1] - last[0]) / 3.6e6, 0), "h", 310, 310, 58);
-        figure("Energy lost", f(last[4], 1), "kWh", 44, 448, 58);
-        figure("Times recorded", "" + all.size(), "", 310, 448, 58);
-
-        parkGraph(all, 588, 16, 1188, 576);
+        figure("Battery a day", q[1], "%", 44, 310, 58);
+        figure("Parked for", q[2], "h", 310, 310, 58);
+        figure("Last time", q[3], "Wh", 44, 448, 58);
+        figure("Of the battery", q[4], "%", 310, 448, 58);
+        parkList(all, 588, 16, 1188, 576);
     }
 
-    void parkGraph(List<double[]> all, float x, float y0, float cw, float ch) {
-        int n = cw > 900 ? 8 : 5;
-        float pitch = (cw - 56) / n, b = y0 + ch - 106;
-        List<double[]> show = all.subList(Math.max(0, all.size() - n), all.size());
-        double hi = 0.1;
-        for (double[] q : show) hi = Math.max(hi, q[4] / History.usableKwh * 100);
-        d.line(x + 28, b, x + cw - 28, b, p.borderStrong, 2.5f);
-        SimpleDateFormat day = new SimpleDateFormat("d MMM", Locale.ENGLISH);
-        for (int i = 0; i < show.size(); i++) {
-            double[] q = show.get(i);
-            double pc = q[4] / History.usableKwh * 100;
-            float cx = x + 28 + pitch * (i + 0.5f), y = (float) (b - Math.max(0, pc) / hi * (ch - 236));
-            if (pc > 0) d.card(cx - 36, y, 72, Math.max(3, b - y), 6, p.drive, 0, 0);
-            d.label(f(pc, 1) + "%", cx, y - 14, Draw.C, 600, 30, p.text);
-            d.label(day.format(new Date((long) q[0])), cx, b + 40, Draw.C, 500, 28, p.text2);
-            d.label(f((q[1] - q[0]) / 3.6e6, 0) + " h", cx, b + 78, Draw.C, 500, 28, p.text2);
+    /** The car's energy counter moves in steps of 0.1 kWh, so a stop it did not move in lost less than one step. */
+    static final double PARK_STEP = 0.1;
+
+    static String wh(double kwh) { return kwh < PARK_STEP / 2 ? "<" + f(PARK_STEP * 1000, 0) : f(kwh * 1000, 0); }
+
+    static String whPercent(double kwh) {
+        boolean under = kwh < PARK_STEP / 2;
+        return (under ? "<" : "") + f((under ? PARK_STEP : kwh) / History.usableKwh * 100, 2);
+    }
+
+    /** Wh a day, % a day, then hours, Wh and % of the last stop. */
+    static String[] parkFacts(List<double[]> all) {
+        double kwh = 0, hours = 0;
+        for (double[] q : all) { kwh += q[4]; hours += (q[1] - q[0]) / 3.6e6; }
+        boolean under = kwh < PARK_STEP / 2;
+        double day = (under ? PARK_STEP * all.size() : kwh) / hours * 24;
+        double[] last = all.get(all.size() - 1);
+        String less = under ? "<" : "";
+        return new String[]{less + f(day * 1000, 0), less + f(day / History.usableKwh * 100, 2),
+                f((last[1] - last[0]) / 3.6e6, 0), wh(last[4]), whPercent(last[4])};
+    }
+
+    /** The latest stops, newest first. */
+    void parkList(List<double[]> all, float x, float y0, float cw, float ch) {
+        boolean wide = cw > 900;
+        float l = x + 28, r = x + cw - 28, row = wide ? 68 : 108, top = y0 + 78;
+        int n = Math.min(all.size(), (int) ((ch - 78 - 62) / row));
+        SimpleDateFormat day = new SimpleDateFormat("d MMM  H:mm", Locale.ENGLISH);
+        for (int i = 0; i < n; i++) {
+            double[] q = all.get(all.size() - 1 - i);
+            float y = top + i * row;
+            String when = day.format(new Date((long) q[0])) + "  to  " + day.format(new Date((long) q[1]));
+            String hours = f((q[1] - q[0]) / 3.6e6, 0) + " h";
+            if (i > 0) d.line(l, y, r, y, p.border, 2);
+            if (wide) {
+                d.label(when, l, y + 45, Draw.L, 500, 30, p.text);
+                d.label(hours, l + 610, y + 45, Draw.R, 500, 30, p.text2);
+                d.label(wh(q[4]) + " Wh", l + 880, y + 45, Draw.R, 600, 32, p.text);
+                d.label(whPercent(q[4]) + "%", r, y + 45, Draw.R, 600, 32, p.text);
+            } else {
+                d.label(when, l, y + 42, Draw.L, 500, 28, p.text2);
+                d.label(hours, l, y + 86, Draw.L, 600, 32, p.text);
+                d.label(wh(q[4]) + " Wh", l + (r - l) * 0.62f, y + 86, Draw.R, 600, 32, p.text);
+                d.label(whPercent(q[4]) + "%", r, y + 86, Draw.R, 600, 32, p.text);
+            }
         }
+        d.label("The car counts in steps of " + f(PARK_STEP * 1000, 0) + " Wh", l, y0 + ch - 24, Draw.L, 500, 28, p.text2);
     }
 
     // ---- Tyre graphs ----
