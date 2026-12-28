@@ -2,6 +2,8 @@
 
 # myKiasuEV
 
+[![Downloads](https://img.shields.io/github/downloads/anas-ivs/mykiasuev/mykiasuev.apk?displayAssetName=false&label=downloads&color=34d18f)](https://github.com/anas-ivs/mykiasuev/releases/latest)
+
 **Semua nak tahu.** Live car data for EVs on the E-GMP platform, on an Android phone, tablet, car screen or AI box.
 
 ![Drive screen with sample data](docs/drive.png)
