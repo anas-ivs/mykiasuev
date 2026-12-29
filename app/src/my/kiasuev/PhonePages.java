@@ -929,13 +929,22 @@ final class PhonePages {
         final boolean moving = ObdService.running && ObdService.guard.moving;
         final boolean found = s == Updater.READY || s == Updater.LOADING || s == Updater.INSTALLING;
         final String line = s == Updater.CHECKING ? "Checking"
-                : s == Updater.CURRENT ? "You have the newest version" : s == Updater.LOADING ? "Downloading " + Updater.percent + "%"
-                : s == Updater.INSTALLING ? Updater.waiting() ? "Android should ask you to confirm. If you don't see it, try again" : "Confirm on Android's own screen" : s == Updater.FAILED ? Updater.error
+                : s == Updater.CURRENT ? "You have the newest version" : s == Updater.LOADING || s == Updater.INSTALLING ? Updater.step()
+                : s == Updater.FAILED ? Updater.error
                 : s == Updater.READY ? moving ? "Stop the car to install it" : Updater.notes : "Press Check to look for a new version on GitHub";
         final boolean can = (!Updater.busy() || Updater.waiting()) && !(s == Updater.READY && moving);
-        card(can ? 372 : 270, 0, (x, y, w, h) -> {
+        final boolean failed = s == Updater.FAILED;
+        card(failed ? 560 : can ? 372 : 270, 0, (x, y, w, h) -> {
             v.figure("Installed", Updater.installed(c), "", x + 28, y + 56, 76);
             if (found) v.figure("New", Updater.name, "", x + w / 2 + 10, y + 56, 76);
+            if (failed) {
+                d.font(600, 32, false);
+                d.text(d.fit(line, w - 56), x + 28, y + 200, Draw.L, p.text);
+                wrap(Updater.detail, x + 28, y + 244, w - 56);
+                v.button(x + 28, y + 450, w / 2 - 36, 88, "Open GitHub", false, () -> Updater.page((MainActivity) c));
+                v.button(x + w / 2 + 8, y + 450, w / 2 - 36, 88, "Check", true, () -> Updater.check(c));
+                return;
+            }
             wrap(line, x + 28, y + 196, w - 56);
             if (can && s == Updater.INSTALLING) v.button(x + 28, y + 262, w - 56, 88, "Try again", true, () -> Updater.again((MainActivity) c));
             else if (can && s != Updater.READY) v.button(x + 28, y + 262, w - 56, 88, "Check", false, () -> Updater.check(c));

@@ -33,6 +33,8 @@ final class Updater {
     static final int IDLE = 0, CHECKING = 1, CURRENT = 2, READY = 3, LOADING = 4, INSTALLING = 5, FAILED = 6;
     static volatile int state = IDLE;
     static volatile String error = "", name = "", notes = "";
+    /** Android's own words about a failed install. */
+    static volatile String detail = "";
     static volatile int percent;
 
     private static volatile int code;
@@ -50,13 +52,95 @@ final class Updater {
     /** The install Android was last given, and when. Word about an older one is ignored. */
     private static volatile int session = -1;
     private static volatile long handed;
+    /** Android's question was shown, and when the owner came back from it. */
+    private static volatile boolean asked;
+    private static volatile long back;
+
+    /** Android may stop this app while it installs, so what was tried is kept on disk. */
+    private static android.content.SharedPreferences kept(Context c) { return c.getSharedPreferences("update", Context.MODE_PRIVATE); }
+
+    /** The page with the file, for installing it by hand. */
+    static final String PAGE = "https://github.com/anas-ivs/mykiasuev/releases/latest";
+
+    static void page(Activity a) {
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(PAGE)));
+        } catch (RuntimeException e) {
+            detail = "No browser here. Go to github.com/anas-ivs/mykiasuev";
+        }
+    }
+
+    /** After a start: did the last install go through? */
+    static void resume(Context c) {
+        int tried = kept(c).getInt("code", 0);
+        if (tried == 0 || state != IDLE) return;
+        String n = kept(c).getString("name", "");
+        try {
+            if (current(c) >= tried) {
+                kept(c).edit().clear().commit();
+                state = CURRENT;
+                return;
+            }
+        } catch (IOException e) {
+            return;
+        }
+        name = n;
+        String said = kept(c).getString("error", "");
+        fail(said.isEmpty() ? "The update to " + n + " did not finish" : said,
+                said.isEmpty() ? "Android closed the app and gave no reason" : kept(c).getString("detail", ""));
+    }
+
+    private static void fail(String why, String more) {
+        error = why;
+        detail = more;
+        state = FAILED;
+    }
+
+    /** The owner is back from Android's question. */
+    static void returned() {
+        if (state == INSTALLING && asked && back == 0) back = SystemClock.elapsedRealtime();
+    }
+
+    /** One line on how far it is. */
+    static String step() {
+        if (state == LOADING) return "Step 1 of 3. Downloading " + percent + "% of " + size / 1024 + " KB";
+        if (state != INSTALLING) return "";
+        if (back > 0) return waiting() ? "Step 3 of 3. No answer from Android yet" : "Step 3 of 3. Android is installing it";
+        return waiting() && !asked ? "Step 2 of 3. Android has not asked yet" : "Step 2 of 3. Press Update on Android's own screen";
+    }
+
+    /** What Android's answer means. */
+    static String meaning(int s, String said) {
+        String u = said == null ? "" : said.toUpperCase(Locale.ROOT);
+        if (u.contains("VERIFICATION")) return "Google Play Protect stopped it";
+        if (s == PackageInstaller.STATUS_FAILURE_BLOCKED) return "This device blocks it. On Samsung, check Auto Blocker";
+        if (s == PackageInstaller.STATUS_FAILURE_ABORTED)
+            return u.isEmpty() || u.contains("USER") || u.contains("ABORTED") ? "Cancelled, or blocked by this phone" : "Android stopped it";
+        if (s == PackageInstaller.STATUS_FAILURE_STORAGE) return "Not enough free space";
+        if (s == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) return "It does not fit this version of Android";
+        if (u.contains("SIGNATURE") || u.contains("UPDATE_INCOMPATIBLE")) return "Not signed by the same maker";
+        return "Android could not install it";
+    }
+
+    static void answer(Context c, int id, int s, String said) {
+        if (id != (session != -1 ? session : kept(c).getInt("session", -1))) return;
+        ObdService.log("update: Android answered " + s + " " + said);
+        if (s == PackageInstaller.STATUS_SUCCESS) return;
+        if (name.isEmpty()) name = kept(c).getString("name", "");
+        fail(meaning(s, said), "Android's answer: " + s + (said == null || said.isEmpty() ? ", no reason given" : ", " + said));
+        kept(c).edit().putString("error", error).putString("detail", detail).commit();
+    }
 
     /** Android's question can be dismissed, or never appear, without any word back. The owner can then ask again. */
-    static boolean waiting() { return state == INSTALLING && handed > 0 && SystemClock.elapsedRealtime() - handed > 4000; }
+    static boolean waiting() {
+        long now = SystemClock.elapsedRealtime();
+        return state == INSTALLING && (back > 0 ? now - back > 45_000 : handed > 0 && now - handed > 4000);
+    }
 
     static void again(Activity a) {
         if (!waiting()) return;
         session = -1;
+        kept(a).edit().clear().commit(); // word about the old one is ignored from here
         PackageInstaller in = a.getPackageManager().getPackageInstaller();
         for (PackageInstaller.SessionInfo i : in.getMySessions()) {
             try {
@@ -81,6 +165,8 @@ final class Updater {
         final Context c = context.getApplicationContext();
         final String base = source;
         if (busy()) return;
+        detail = "";
+        kept(c).edit().clear().commit();
         state = CHECKING;
         run(c, () -> {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -114,6 +200,8 @@ final class Updater {
         }
         final Context c = a.getApplicationContext();
         percent = 0;
+        asked = false;
+        back = 0;
         state = LOADING;
         run(c, () -> {
             File f = new File(c.getCacheDir(), "update.apk");
@@ -138,6 +226,7 @@ final class Updater {
         PackageInstaller.SessionParams q = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         q.setAppPackageName(c.getPackageName());
         int id = in.createSession(q);
+        kept(c).edit().clear().putInt("session", id).putInt("code", code).putString("name", name).commit();
         session = id;
         try (PackageInstaller.Session s = in.openSession(id)) {
             try (InputStream i = new FileInputStream(f); OutputStream o = s.openWrite("app", 0, f.length())) {
@@ -169,7 +258,7 @@ final class Updater {
                         || e instanceof java.net.UnknownHostException;
                 error = net ? "GitHub did not answer. Is there internet?" : String.valueOf(e.getMessage());
                 ObdService.log("update: " + e);
-                state = FAILED;
+                if (state != FAILED) fail(error, "");
             }
         }, "updater").start();
     }
@@ -224,19 +313,17 @@ final class Updater {
                 return;
             }
             int s = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-            if (i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != session) return;
-            ObdService.log("update: Android answered " + s);
-            if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
-                if (ask != null) MainActivity.open(c, ask);
-            } else if (s == PackageInstaller.STATUS_FAILURE_ABORTED) {
-                state = READY;
-            } else if (s != PackageInstaller.STATUS_SUCCESS) {
-                error = s == PackageInstaller.STATUS_FAILURE_CONFLICT || s == PackageInstaller.STATUS_FAILURE_INVALID
-                        ? "Android refused it: not signed by the same maker" : "Android could not install it";
-                ObdService.log("update: " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
-                state = FAILED;
+            int id = i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+            if (s != PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                answer(c, id, s, i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                return;
             }
+            if (id != session) return;
+            Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (ask == null) return;
+            ObdService.log("update: Android asks the owner");
+            MainActivity.open(c, ask);
+            asked = true;
         }
     }
 }

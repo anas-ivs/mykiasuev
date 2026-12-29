@@ -1795,11 +1795,19 @@ final class ClusterView extends View {
             d.value(Updater.name, "", 700, 344, 84, 30, 600, false, Draw.L, p.charge, Draw.NORMAL, false);
         }
         String line = s == Updater.CHECKING ? "Checking"
-                : s == Updater.CURRENT ? "You have the newest version" : s == Updater.LOADING ? "Downloading " + Updater.percent + "%"
-                : s == Updater.INSTALLING ? Updater.waiting() ? "Android should ask you to confirm. If not, try again" : "Confirm on Android's own screen" : s == Updater.FAILED ? Updater.error
+                : s == Updater.CURRENT ? "You have the newest version" : s == Updater.LOADING || s == Updater.INSTALLING ? Updater.step()
+                : s == Updater.FAILED ? Updater.error
                 : s == Updater.READY ? moving ? "Stop the car to install it" : Updater.notes : "Press Check to look for a new version";
         d.font(600, 32, false);
-        d.text(d.fit(line, 920), 402, 464, Draw.L, p.text);
+        boolean failed = s == Updater.FAILED;
+        d.text(d.fit(line, failed ? 800 : 920), 402, failed && !Updater.detail.isEmpty() ? 440 : 464, Draw.L, p.text);
+        if (failed) {
+            d.font(500, 28, false);
+            d.text(d.fit(Updater.detail, 800), 402, 488, Draw.L, p.text2);
+            button(1226, 398, 296, 106, "Open GitHub", false, () -> Updater.page((MainActivity) c));
+            button(1538, 398, 208, 106, "Check", true, () -> Updater.check(c));
+            return;
+        }
         if (Updater.waiting()) button(1376, 398, 370, 106, "Try again", true, () -> Updater.again((MainActivity) c));
         if (Updater.busy()) return;
         if (s != Updater.READY) button(1376, 398, 370, 106, "Check", false, () -> Updater.check(c));

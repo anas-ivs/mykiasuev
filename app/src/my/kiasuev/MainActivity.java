@@ -56,6 +56,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         shown = this;
+        Updater.resume(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         view = new ClusterView(this);
         getWindow().setStatusBarColor(0);
@@ -276,6 +277,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Updater.returned();
         ui.post(tick);
     }
 
